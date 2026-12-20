@@ -9,6 +9,7 @@ import re
 import time
 
 import client
+from actions import STABLE_LIMIT_S, STABLE_S
 
 PASS, FAIL, ERROR = "PASS", "FAIL", "ERROR"
 
@@ -159,15 +160,31 @@ def jaeger_trace_exists(spec, ctx):
             trace_id = new.pop()
             if trace_id in CLAIMED:
                 raise CheckError(f"trace {trace_id} já foi usado por outro item")
-            data = _jaeger_json(f"/api/traces/{trace_id}").get("data") or []
-            if not data:
-                raise CheckError(f"trace {trace_id} não pôde ser lido")
+            data = _complete_trace(trace_id)
             CLAIMED.add(trace_id)
             ctx.traces[spec.get("step")] = data[0]
             return PASS, {"trace_id": trace_id, "spans": len(data[0].get("spans", []))}
         if time.monotonic() >= deadline:
             raise CheckError(f"nenhum trace novo no Jaeger em {timeout} s")
         time.sleep(1)
+
+
+def _complete_trace(trace_id: str) -> list:
+    """Os spans chegam em lotes: só usa o trace quando o número de spans fica igual por STABLE_S."""
+    deadline = time.monotonic() + STABLE_LIMIT_S
+    count, since = -1, time.monotonic()
+    while True:
+        data = _jaeger_json(f"/api/traces/{trace_id}").get("data") or []
+        if not data:
+            raise CheckError(f"trace {trace_id} não pôde ser lido")
+        current = len(data[0].get("spans", []))
+        if current != count:
+            count, since = current, time.monotonic()
+        elif time.monotonic() - since >= STABLE_S:
+            return data
+        if time.monotonic() >= deadline:
+            raise CheckError(f"trace {trace_id} não estabilizou em {STABLE_LIMIT_S} s")
+        time.sleep(0.5)
 
 
 def _located(spec, ctx) -> dict:
@@ -213,3 +230,29 @@ def jaeger_env_is(spec, ctx):
         # a verificação depende do ambiente: em outro ambiente ela não vale
         raise CheckError(f"trace em ambiente {sorted(envs) or 'sem tag'}, esperado {spec['env']!r}")
     return PASS, {"env": spec["env"]}
+
+
+@check("jaeger_span_attrs")
+def jaeger_span_attrs(spec, ctx):
+    """Cada span pedido existe no trace com os atributos pedidos; atributos proibidos não aparecem.
+
+    Span casa pelo nome exato ou pelo prefixo "<nome> " (ex.: "chat" casa "chat gpt-fake-large").
+    """
+    trace = _located(spec, ctx)
+    spans = trace.get("spans", [])
+
+    def tags(span):
+        return {t.get("key") for t in span.get("tags", [])}
+
+    missing = {}
+    for name, keys in spec["spans"].items():
+        found = [s for s in spans if s.get("operationName") == name or s.get("operationName", "").startswith(name + " ")]
+        if not found:
+            missing[name] = "span ausente"
+            continue
+        absent = [k for k in keys if not any(k in tags(s) for s in found)]
+        if absent:
+            missing[name] = absent
+    forbidden = sorted({k for s in spans for k in tags(s) if k in set(spec.get("forbidden", []))})
+    observed = {"spans": sorted({s.get("operationName") for s in spans}), "missing": missing, "forbidden": forbidden}
+    return (PASS if not missing and not forbidden else FAIL), observed

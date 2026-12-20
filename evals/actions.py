@@ -31,7 +31,7 @@ def run(spec: dict, ctx) -> None:
     fn(spec, ctx)
 
 
-STABLE_S = 2      # a app exporta spans a cada 1 s (BatchSpanProcessor)
+STABLE_S = 3      # spans passam por dois lotes: app (1 s, BatchSpanProcessor) e Collector
 STABLE_LIMIT_S = 20
 
 
