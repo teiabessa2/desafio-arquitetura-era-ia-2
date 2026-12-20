@@ -41,6 +41,14 @@ Objetivo: reproduzir, transformar em testes, corrigir e impedir a volta com um g
 - **Não adicionar nada fora de escopo** (lista abaixo): peça que os requisitos não pedem só aumenta o que justificar.
 - Docs em português, frases curtas, sem jargão desnecessário.
 
+## TDD
+
+- **A fase 2 foi o RED**: a baseline registra os itens de incidente e os ataques falhando.
+- **Antes de cada mudança em `app/`**, diga quais itens da suíte devem mudar de FAIL para PASS.
+- **Teste primeiro**: escreva o teste unitário ou a fitness function correspondente, rode e mostre que falha.
+- **Só então mude o código.** Depois rode os testes unitários e a suíte inteira.
+- **Confirme que nenhum item que passava passou a falhar.**
+
 ## Ordem de execução (fases)
 
 | Fase | Entrega | Pronto quando |
@@ -53,7 +61,7 @@ Objetivo: reproduzir, transformar em testes, corrigir e impedir a volta com um g
 | 6. Decisões | ADRs em `docs/adr/`, `docs/threat-model.md`, completar ADR e itens nos INC-0N.md | Cada ADR demonstrável pela borda, `/admin/calls` ou Jaeger |
 | 7. README + verificação | README com as 6 seções; roteiro do avaliador num clone limpo | Todos os critérios de aceite marcados |
 
-Fase atual: **2 (suíte + baseline)**.
+Fase atual: **3 (telemetria)**.
 
 ## Fase 2: requisitos da suíte
 
