@@ -40,6 +40,7 @@ Objetivo: reproduzir, transformar em testes, corrigir e impedir a volta com um g
 - Mudanças mínimas e legíveis. Comentários curtos citando o incidente e o ADR (ex.: `# INC-04, ADR-0003`).
 - **Não adicionar nada fora de escopo** (lista abaixo): peça que os requisitos não pedem só aumenta o que justificar.
 - Docs em português, frases curtas, sem jargão desnecessário.
+- Responda sempre em português, inclusive no chat.
 
 ## TDD
 
