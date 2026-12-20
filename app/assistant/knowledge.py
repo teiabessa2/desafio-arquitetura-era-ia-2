@@ -61,11 +61,12 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
         )
 
 
-def delete_document(tenant_id: str, doc_id: str) -> bool:
+def delete_document(tenant_id: str, doc_id: str) -> str | None:
+    """Remove o documento e devolve o hash dele, ou None se não existia."""
     with db.connect() as conn:
-        deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
-                               (tenant_id, doc_id)).rowcount
-    return deleted > 0
+        row = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s RETURNING content_hash",
+                           (tenant_id, doc_id)).fetchone()
+    return row[0] if row else None
 
 
 def list_documents(tenant_id: str) -> list[dict]:

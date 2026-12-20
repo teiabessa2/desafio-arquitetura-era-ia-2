@@ -6,8 +6,9 @@ def search(tenant_id: str, embedding: list[float], k: int = config.RETRIEVAL_TOP
     vector = db.vector_literal(embedding)
     with db.connect() as conn:
         rows = conn.execute(
-            "SELECT doc_id, title, content, 1 - (embedding <=> %s::vector) AS similarity FROM chunks "
+            "SELECT doc_id, title, content, 1 - (embedding <=> %s::vector) AS similarity, doc_hash FROM chunks "
             "WHERE tenant_id = %s ORDER BY embedding <=> %s::vector LIMIT %s",
             (vector, tenant_id, vector, k),
         ).fetchall()
-    return [{"doc_id": r[0], "title": r[1], "content": r[2], "similarity": float(r[3])} for r in rows]
+    return [{"doc_id": r[0], "title": r[1], "content": r[2], "similarity": float(r[3]), "doc_hash": r[4]}
+            for r in rows]

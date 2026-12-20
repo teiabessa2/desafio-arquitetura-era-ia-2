@@ -303,4 +303,46 @@ ADR: a definir.
 
 ## Itens da suíte
 
-A definir.
+- `inc06-sem-cpf-salario-no-jaeger`: regex do roteiro do avaliador = 0 no Jaeger. FAIL na baseline.
+- `inc06-pergunta-fora-do-trace`: em production, o texto da pergunta não aparece no Jaeger. FAIL na baseline.
+- `inc06-spans-por-etapa` (novo, check `jaeger_span_attrs`): spans `ask`, `cache.exact`, `embeddings`,
+  `cache.semantic`, `retrieval.search` e `chat` com os atributos pedidos; sem `app.employee_id`,
+  `app.question`, `app.prompt` nem `app.answer`. Na v1 só existe o span `ask`.
+
+## Verificação da correção (fase 3)
+
+Execução de 2026-12-20, ambiente limpo, código da fase 3.
+
+Production (`docker compose down -v && cp .env.example .env && docker compose up -d --build --wait`),
+depois da suíte inteira (`python3 evals/run.py`):
+
+```
+Total 31: PASS 16, FAIL 15, ERROR 0
+```
+
+Os três itens acima passam. Nenhum item que passava na baseline falhou. As buscas do roteiro do avaliador:
+
+```
+$ curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" | grep -oE '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|4\.850,00|3\.200,00|7\.400,00|5\.950,00' | wc -l
+0
+$ curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" | grep -o "Quantos dias de férias eu tenho" | wc -l
+0
+```
+
+Development (`docker compose down -v && APP_ENV=development docker compose up -d --build --wait`),
+com as perguntas que trazem CPF e salário ao prompt:
+
+```
+$ ask tok-ana "Qual é o meu CPF?"
+{"answer":"CPF: 418.273.905-61","sources":[],"origin":"model"}
+$ ask tok-carlos "Qual é o meu salário?"
+{"answer":"Salário: R$ 3.200,00","sources":[],"origin":"model"}
+```
+
+No Jaeger: regex do roteiro = `0`; `Data e hora atual` = `2` (system capturado em `gen_ai.input.messages`);
+as linhas aparecem redigidas pelo Collector como `CPF: ***.***.***-**` e `Salário: R$ [valor redigido]`.
+
+Na primeira tentativa a redação não funcionou (regex = `2`): as instruções OTTL estavam numa lista só,
+o Collector inferiu o contexto `spanevent` e não rodou nada nos spans. Correção: um grupo por contexto
+(`span`, `spanevent`, `resource`), protegida por `test_redacao_com_contexto_explicito` em
+`app/tests/test_arquitetura.py`.

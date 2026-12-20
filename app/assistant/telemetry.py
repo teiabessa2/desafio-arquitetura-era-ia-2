@@ -19,3 +19,13 @@ def setup() -> None:
 
 
 tracer = trace.get_tracer("assistant")
+
+# INC-06, ADR-0005: ambientes em que conteúdo (mensagens ao modelo) entra no trace.
+# Qualquer outro valor de APP_ENV, inclusive desconhecido, não captura nada.
+CAPTURE_ENVS = {"development"}
+
+
+def capture(span, key: str, value) -> None:
+    """Único ponto que grava conteúdo no trace."""
+    if config.APP_ENV in CAPTURE_ENVS:
+        span.set_attribute(key, value)

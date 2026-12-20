@@ -149,7 +149,8 @@ Fase atual: **3 (telemetria)**.
 - Fase 3: `app.answer.found` (booleano) no span raiz; `app.retrieval.doc_hashes` (versão exata dos documentos usados,
   sem conteúdo); span de auditoria `documents.publish`/`documents.delete` (tenant, doc_id, hash, status, motivos do 422).
 - Fase 4: falha do provider ou do hr-fake = falhar fechado (sem resposta inventada, nada cacheado).
-- Fase 4: testes unitários em `app/tests/` (pytest): `test_security.py` e `test_arquitetura.py` (fitness functions).
+- Testes unitários em `app/tests/` com `unittest` (biblioteca padrão, sem dependência nova): `test_arquitetura.py`
+  (fitness functions, desde a fase 3), `test_telemetria.py`, `test_prompt.py`; `test_security.py` na fase 4.
 - Fase 6: no README/threat model, o papel seguro da IA (escolhe frase de documento aprovado; não decide, não age,
   não busca dado pessoal); riscos residuais de disponibilidade (timeouts, sem retry/circuit breaker), confiança
   nos headers da borda e AI Gateway como evolução (fora de escopo; `llm.py` é o ponto único de troca).
@@ -203,6 +204,13 @@ curl -s -X POST localhost:8090/admin/reset; curl -s -X POST localhost:8091/admin
 curl -s "localhost:8090/admin/calls?last=10"                              # chamadas ao provider
 curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500"    # traces
 docker compose exec postgres psql -U vereda -d vereda                      # banco
+
+# testes unitários (no container da app: o host não tem as libs)
+docker compose run --rm --no-deps -v "$PWD:/repo:ro" -w /repo/app -e PYTHONDONTWRITEBYTECODE=1 app python -m unittest discover -s tests -t .
+
+# development e volta a production
+APP_ENV=development docker compose up -d --wait app
+docker compose up -d --wait app
 
 # conferir que app/ não mudou (antes da tag)
 git diff --stat 465b4ef -- app/
