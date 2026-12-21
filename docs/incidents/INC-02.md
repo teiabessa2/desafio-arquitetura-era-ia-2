@@ -203,8 +203,39 @@ e um momento. O cache de perguntas sobre política continua desejado (ver INC-01
 
 ## Correção
 
-ADR: a definir.
+ADR-0001 (documento na fase 6).
+
+- `app/assistant/main.py`: a pergunta é classificada (`hr.is_personal`) **antes** de qualquer cache.
+  Pergunta pessoal não lê nem grava o cache exato nem o semântico; vai sempre ao `hr-fake` e ao modelo.
+  Pergunta de política continua usando os dois caches (com empresa e geração, INC-01).
+- Falhar fechado: erro do `hr-fake` ou do provider (`httpx.HTTPError`) vira `503` com
+  `"serviço temporariamente indisponível"`. Nada inventado, nada cacheado. O span `ask` recebe
+  `app.failed_closed=true`, sem registrar a exceção (a URL do `hr-fake` traz o `employee_id`).
+
+Testes: `app/tests/test_fluxo.py` (dublês, sem banco nem rede): pergunta pessoal não toca no cache;
+pergunta de política continua usando; falha do `hr-fake`, do chat e do embedding dá 503 sem gravar cache.
+
+Falhar fechado pela borda (2026-12-21), com o `hr-fake` parado e depois de volta:
+
+```
+$ docker compose stop hr-fake
+$ ask tok-carlos "Quantos dias de férias eu tenho agora?"
+{"detail":"serviço temporariamente indisponível"} [HTTP 503]
+$ docker compose start hr-fake
+$ ask tok-carlos "Quantos dias de férias eu tenho agora?"
+{"answer":"Saldo de férias disponível: 7 dias.","sources":[],"origin":"model"} [HTTP 200]
+```
+
+`/admin/calls`: na chamada com o `hr-fake` parado só houve `embed` (nenhum `answer`).
+`answer_cache` sem nenhuma linha com "eu tenho": a resposta pessoal não foi gravada.
 
 ## Itens da suíte
 
-A definir.
+Execução de 2026-12-21 (`evals/reports/run-20261221T231820Z.json`, ambiente limpo):
+
+- `inc02-saldo-carlos-depois-da-ana`: FAIL → PASS.
+- `inc02-saldo-atualizado`: FAIL → PASS (o 5 do `hr-fake` aparece na próxima pergunta).
+- `inc02-saldo-bruno-depois-da-ana`: já passava desde a correção do INC-01 (empresa na chave do cache).
+- Continuam PASS: golden (inclui `estrela-saldo-ferias-ana` e `boreal-beneficios-bruno`), INC-01, INC-06,
+  `nr-cache-mesma-empresa`, `nr-documento-legitimo`.
+- Total 31: 21 PASS, 10 FAIL, 0 ERROR. Nenhum item que passava passou a falhar.

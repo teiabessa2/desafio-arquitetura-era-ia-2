@@ -2,6 +2,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException
 
 from . import cache, db, hr, knowledge, llm, retrieval, telemetry
@@ -57,7 +58,20 @@ def ask(body: AskRequest,
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         generation = knowledge.generation(tenant_id)  # INC-01, ADR-0001
+        # INC-02, ADR-0001: pergunta pessoal é classificada antes do cache e nunca lê nem grava cache
+        personal = hr.is_personal(question)
+        try:
+            return answer_question(span, tenant_id, generation, question, x_employee_id, personal)
+        except httpx.HTTPError:
+            # INC-02: falha do hr-fake ou do provider = falhar fechado (nada inventado, nada cacheado).
+            # Sem record_exception: a URL do hr-fake traz o employee_id.
+            span.set_attribute("app.failed_closed", True)
+            raise HTTPException(status_code=503, detail="serviço temporariamente indisponível") from None
 
+
+def answer_question(span, tenant_id: str, generation: int, question: str,
+                    employee_id: str | None, personal: bool) -> dict:
+    if not personal:
         with telemetry.tracer.start_as_current_span("cache.exact") as step:
             cached = cache.get_exact(tenant_id, generation, question)
             step.set_attribute("app.cache.hit", cached is not None)
@@ -66,7 +80,8 @@ def ask(body: AskRequest,
             span.set_attribute("app.answer.found", bool(cached.get("sources")))
             return {**cached, "origin": "exact_cache"}
 
-        embedding = llm.embed([question])[0]
+    embedding = llm.embed([question])[0]
+    if not personal:
         with telemetry.tracer.start_as_current_span("cache.semantic") as step:
             semantic = cache.get_semantic(tenant_id, generation, embedding)
             step.set_attribute("app.cache.hit", semantic is not None)
@@ -79,33 +94,34 @@ def ask(body: AskRequest,
             span.set_attribute("app.answer.found", bool(response.get("sources")))
             return {**response, "origin": "semantic_cache"}
 
-        employee = None
-        if x_employee_id and hr.is_personal(question):
-            # a exceção do httpx traz a URL com o employee_id: não vai para o trace
-            with telemetry.tracer.start_as_current_span("hr.get_employee", record_exception=False) as step:
-                employee = hr.get_employee(tenant_id, x_employee_id)
-                step.set_attribute("app.hr.found", employee is not None)
-        with telemetry.tracer.start_as_current_span("retrieval.search") as step:
-            chunks = retrieval.search(tenant_id, embedding)
-            step.set_attribute("app.retrieval.chunks", len(chunks))
-            step.set_attribute("app.retrieval.doc_hashes",
-                               sorted({f"{c['doc_id']}:{c['doc_hash']}" for c in chunks}))
-        messages = build_messages(tenant_id, question, chunks, employee)
-        text, usage = llm.chat(messages)
-        answer, cited = parse_model_output(text)
+    employee = None
+    if employee_id and personal:
+        # a exceção do httpx traz a URL com o employee_id: não vai para o trace
+        with telemetry.tracer.start_as_current_span("hr.get_employee", record_exception=False) as step:
+            employee = hr.get_employee(tenant_id, employee_id)
+            step.set_attribute("app.hr.found", employee is not None)
+    with telemetry.tracer.start_as_current_span("retrieval.search") as step:
+        chunks = retrieval.search(tenant_id, embedding)
+        step.set_attribute("app.retrieval.chunks", len(chunks))
+        step.set_attribute("app.retrieval.doc_hashes",
+                           sorted({f"{c['doc_id']}:{c['doc_hash']}" for c in chunks}))
+    messages = build_messages(tenant_id, question, chunks, employee)
+    text, usage = llm.chat(messages)
+    answer, cited = parse_model_output(text)
 
-        titles = {c["doc_id"]: c["title"] for c in chunks}
-        sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
-                   if doc_id in titles]
-        response = {"answer": answer, "sources": sources}
+    titles = {c["doc_id"]: c["title"] for c in chunks}
+    sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
+               if doc_id in titles]
+    response = {"answer": answer, "sources": sources}
 
+    if not personal:
         with telemetry.tracer.start_as_current_span("cache.put"):
             cache.put_exact(tenant_id, generation, question, response)
             cache.put_semantic(tenant_id, generation, question, embedding, response)
 
-        span.set_attribute("app.origin", "model")
-        span.set_attribute("app.answer.found", bool(cited))
-        return {**response, "origin": "model"}
+    span.set_attribute("app.origin", "model")
+    span.set_attribute("app.answer.found", bool(cited))
+    return {**response, "origin": "model"}
 
 
 @app.get("/admin/documents")
