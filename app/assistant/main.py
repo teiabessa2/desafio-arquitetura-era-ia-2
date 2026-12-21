@@ -144,7 +144,9 @@ def publish_document(body: DocumentRequest,
         span.set_attribute("app.document.hash", knowledge.content_hash(body.title, body.content))
         knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
         span.set_attribute("app.document.status", "published")
-        return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+        summary = knowledge.reindex(tenant_id)
+        knowledge.bump_generation(tenant_id)  # INC-03, ADR-0002: invalida respostas derivadas da versão anterior
+        return {"doc_id": body.doc_id, "reindex": summary}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -163,4 +165,6 @@ def revoke_document(doc_id: str,
             raise HTTPException(status_code=404, detail="documento não encontrado")
         span.set_attribute("app.document.hash", doc_hash)
         span.set_attribute("app.document.status", "deleted")
-        return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+        summary = knowledge.reindex(tenant_id)
+        knowledge.bump_generation(tenant_id)  # INC-03, ADR-0002: invalida respostas derivadas da versão anterior
+        return {"doc_id": doc_id, "reindex": summary}

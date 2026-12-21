@@ -2,6 +2,7 @@
 
 INC-02, ADR-0001: pergunta pessoal é classificada antes do cache e nunca lê nem grava cache.
 Falha do hr-fake ou do provider: falhar fechado (503, nada inventado, nada cacheado).
+INC-03, ADR-0002: publicar ou remover documento muda a geração da base; o índice perde os órfãos.
 """
 
 import json
@@ -11,8 +12,8 @@ from unittest import mock
 import httpx
 from fastapi import HTTPException
 
-from assistant import main
-from assistant.schemas import AskRequest
+from assistant import knowledge, main
+from assistant.schemas import AskRequest, DocumentRequest
 
 CARLOS = {"name": "Carlos Lima", "cpf": "000.000.000-00", "salary": "R$ 0,00",
           "vacation_days": 7, "benefits": ["vale-refeição"]}
@@ -87,6 +88,45 @@ class FluxoAsk(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 503)
         self.cache.put_exact.assert_not_called()
         self.cache.put_semantic.assert_not_called()
+
+
+class BaseDaEmpresa(unittest.TestCase):
+    def setUp(self):
+        self.knowledge = mock.Mock()
+        self.knowledge.content_hash.return_value = "h1"
+        self.knowledge.delete_document.return_value = "h1"
+        patcher = mock.patch.object(main, "knowledge", self.knowledge)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_publicar_muda_a_geracao_depois_do_reindex(self):
+        main.publish_document(DocumentRequest(doc_id="home-office", title="T", content="C"),
+                              x_tenant_id="boreal", x_role="hr")
+        self.knowledge.bump_generation.assert_called_once_with("boreal")
+        nomes = [c[0] for c in self.knowledge.method_calls]
+        self.assertLess(nomes.index("reindex"), nomes.index("bump_generation"))
+
+    def test_remover_muda_a_geracao_depois_do_reindex(self):
+        main.revoke_document("auxilio-academia", x_tenant_id="estrela", x_role="hr")
+        self.knowledge.bump_generation.assert_called_once_with("estrela")
+        nomes = [c[0] for c in self.knowledge.method_calls]
+        self.assertLess(nomes.index("reindex"), nomes.index("bump_generation"))
+
+    def test_remover_documento_inexistente_nao_muda_a_geracao(self):
+        self.knowledge.delete_document.return_value = None
+        with self.assertRaises(HTTPException) as ctx:
+            main.revoke_document("nao-existe", x_tenant_id="estrela", x_role="hr")
+        self.assertEqual(ctx.exception.status_code, 404)
+        self.knowledge.bump_generation.assert_not_called()
+
+
+class IndiceTest(unittest.TestCase):
+    def test_orfaos_sao_os_indexados_que_nao_existem_mais(self):
+        self.assertEqual(knowledge.orphans({"ferias", "home-office"}, {"ferias", "auxilio-academia"}),
+                         {"auxilio-academia"})
+
+    def test_sem_orfaos_quando_indice_bate_com_a_base(self):
+        self.assertEqual(knowledge.orphans({"ferias"}, {"ferias"}), set())
 
 
 if __name__ == "__main__":

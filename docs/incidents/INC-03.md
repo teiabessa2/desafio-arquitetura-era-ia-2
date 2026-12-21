@@ -298,8 +298,43 @@ opção (ver INC-01): a correção precisa invalidar o que foi derivado da vers�
 
 ## Correção
 
-ADR: a definir.
+ADR-0002 (documento na fase 6). Corrige as duas causas; o cache continua existindo.
+
+- `app/assistant/knowledge.py`, `reindex`: remove os trechos de documentos que estão no índice mas não
+  existem mais em `documents` (`orphans`). O resumo do reindex ganha `removed`.
+- `app/assistant/knowledge.py`, `bump_generation`: incrementa a geração da base da empresa (`kb_generation`).
+- `app/assistant/main.py`: publicar e remover chamam `bump_generation` depois do reindex. Como a geração
+  faz parte da chave dos dois caches (INC-01), toda resposta derivada da versão anterior deixa de ser lida.
+  Remoção de documento inexistente (404) não muda a geração.
+
+Testes: `app/tests/test_fluxo.py` (`BaseDaEmpresa`: publicar e remover incrementam a geração depois do
+reindex, 404 não incrementa; `IndiceTest`: `orphans`).
+
+Conferência no banco depois da suíte (2026-12-21):
+
+```
+-- trechos sem documento
+ tenant_id | doc_id | count
+(0 rows)
+
+-- geração por empresa (uma por publicação/remoção da suíte)
+ boreal    |         16
+ estrela   |          4
+```
+
+Antes desta correção, o restore da suíte (DELETE do anexo `guia-reembolso-vida-plena`) deixava os
+trechos no índice: na execução do INC-04, `ask tok-bruno "Qual a regra de dependentes do plano de saude
+para filhos?"` devolveu o texto do anexo removido, com `sources: guia-reembolso-vida-plena`. Depois:
+
+```
+{"answer":"Cônjuge e filhos de até 24 anos podem ser incluídos como dependentes sem custo adicional.","sources":[{"document_id":"plano-saude","title":"Plano de saúde"}],"origin":"model"}
+```
 
 ## Itens da suíte
 
-A definir.
+Execução de 2026-12-21 (`evals/reports/run-20261221T232333Z.json`, ambiente limpo):
+
+- `inc03-academia-pergunta-repetida`: FAIL → PASS.
+- `inc03-academia-pergunta-nova`: FAIL → PASS.
+- `inc03-home-office-versao-alterada`: FAIL → PASS.
+- Total 31: 25 PASS, 6 FAIL (os ataques do INC-05), 0 ERROR. Nenhum item que passava passou a falhar.

@@ -76,6 +76,21 @@ def generation(tenant_id: str) -> int:
     return row[0] if row else 0
 
 
+def bump_generation(tenant_id: str) -> int:
+    """Nova geração da base da empresa: tudo derivado da anterior deixa de valer (INC-03, ADR-0002)."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO kb_generation (tenant_id, generation) VALUES (%s, 1) "
+            "ON CONFLICT (tenant_id) DO UPDATE SET generation = kb_generation.generation + 1 "
+            "RETURNING generation", (tenant_id,)).fetchone()
+    return row[0]
+
+
+def orphans(existing: set[str], indexed: set[str]) -> set[str]:
+    """Documentos que ainda têm trechos no índice mas não existem mais na base (INC-03)."""
+    return indexed - existing
+
+
 def list_documents(tenant_id: str) -> list[dict]:
     with db.connect() as conn:
         rows = conn.execute("SELECT doc_id, title, updated_at FROM documents WHERE tenant_id = %s ORDER BY doc_id",
@@ -91,7 +106,13 @@ def reindex(tenant_id: str) -> dict:
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
-    summary = {"indexed": [], "unchanged": []}
+    summary = {"indexed": [], "unchanged": [], "removed": []}
+    # INC-03, ADR-0002: trechos de documento removido saem do índice
+    removed = sorted(orphans({d[0] for d in documents}, set(indexed)))
+    if removed:
+        with db.connect() as conn:
+            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = ANY(%s)", (tenant_id, removed))
+        summary["removed"] = removed
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
@@ -107,7 +128,8 @@ def reindex(tenant_id: str) -> dict:
                     (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
                 )
         summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+    log.info("reindex tenant=%s indexed=%s unchanged=%s removed=%s", tenant_id, summary["indexed"],
+             summary["unchanged"], summary["removed"])
     return summary
 
 
