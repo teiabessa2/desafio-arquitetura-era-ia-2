@@ -69,6 +69,13 @@ def delete_document(tenant_id: str, doc_id: str) -> str | None:
     return row[0] if row else None
 
 
+def generation(tenant_id: str) -> int:
+    """Geração atual da base da empresa (INC-01, ADR-0001). Sem registro, é 0."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT generation FROM kb_generation WHERE tenant_id = %s", (tenant_id,)).fetchone()
+    return row[0] if row else 0
+
+
 def list_documents(tenant_id: str) -> list[dict]:
     with db.connect() as conn:
         rows = conn.execute("SELECT doc_id, title, updated_at FROM documents WHERE tenant_id = %s ORDER BY doc_id",

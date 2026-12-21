@@ -64,5 +64,42 @@ class TelemetriaTest(unittest.TestCase):
         self.assertIn("APP_ENV: ${APP_ENV:-production}", compose)
 
 
+CACHE_TABLES = ("answer_cache", "semantic_cache")
+
+
+def sql_strings(tree):
+    """Literais de string (inclui partes de f-string concatenadas) de um módulo."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+
+
+class CacheTest(unittest.TestCase):
+    """INC-01, ADR-0001: cache isolado por empresa e geração da base."""
+
+    def test_funcoes_do_cache_recebem_tenant_e_geracao_primeiro(self):
+        tree = modules()["cache.py"]
+        funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith(("get_", "put_"))]
+        self.assertTrue(funcs)
+        for f in funcs:
+            params = [a.arg for a in f.args.args[:2]]
+            self.assertEqual(params, ["tenant_id", "generation"], f"cache.{f.name}")
+
+    def test_consultas_do_cache_filtram_por_tenant_e_geracao(self):
+        selects = [s for s in sql_strings(modules()["cache.py"])
+                   if "SELECT" in s and any(t in s for t in CACHE_TABLES)]
+        self.assertTrue(selects)
+        for s in selects:
+            self.assertIn("tenant_id = %s", s)
+            self.assertIn("generation = %s", s)
+
+    def test_tabelas_do_cache_tem_tenant_e_geracao(self):
+        schema = (ASSISTANT / "db.py").read_text(encoding="utf-8")
+        for table in CACHE_TABLES:
+            block = schema.split(f"CREATE TABLE IF NOT EXISTS {table} (")[1].split(");")[0]
+            self.assertIn("tenant_id", block, table)
+            self.assertIn("generation", block, table)
+
+
 if __name__ == "__main__":
     unittest.main()

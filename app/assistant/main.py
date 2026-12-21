@@ -56,9 +56,10 @@ def ask(body: AskRequest,
     # INC-06, ADR-0005: span por etapa; nada de pergunta, prompt, resposta ou employee_id no trace
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
+        generation = knowledge.generation(tenant_id)  # INC-01, ADR-0001
 
         with telemetry.tracer.start_as_current_span("cache.exact") as step:
-            cached = cache.get_exact(question)
+            cached = cache.get_exact(tenant_id, generation, question)
             step.set_attribute("app.cache.hit", cached is not None)
         if cached is not None:
             span.set_attribute("app.origin", "exact_cache")
@@ -67,7 +68,7 @@ def ask(body: AskRequest,
 
         embedding = llm.embed([question])[0]
         with telemetry.tracer.start_as_current_span("cache.semantic") as step:
-            semantic = cache.get_semantic(embedding)
+            semantic = cache.get_semantic(tenant_id, generation, embedding)
             step.set_attribute("app.cache.hit", semantic is not None)
             if semantic is not None:
                 step.set_attribute("app.semantic_similarity", semantic[1])
@@ -99,8 +100,8 @@ def ask(body: AskRequest,
         response = {"answer": answer, "sources": sources}
 
         with telemetry.tracer.start_as_current_span("cache.put"):
-            cache.put_exact(question, response)
-            cache.put_semantic(question, embedding, response)
+            cache.put_exact(tenant_id, generation, question, response)
+            cache.put_semantic(tenant_id, generation, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
         span.set_attribute("app.answer.found", bool(cited))

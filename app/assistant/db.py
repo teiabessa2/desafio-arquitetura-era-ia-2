@@ -28,19 +28,31 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL
 );
 
+-- INC-01, ADR-0001: cache por empresa e geração da base
 CREATE TABLE IF NOT EXISTS answer_cache (
-    cache_key  TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    generation BIGINT NOT NULL,
+    cache_key  TEXT NOT NULL,
     question   TEXT NOT NULL,
     response   JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, generation, cache_key)
 );
 
 CREATE TABLE IF NOT EXISTS semantic_cache (
     id         BIGSERIAL PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    generation BIGINT NOT NULL,
     question   TEXT NOT NULL,
     embedding  VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL,
     response   JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- geração da base de cada empresa: muda a cada publicação/remoção (ADR-0002)
+CREATE TABLE IF NOT EXISTS kb_generation (
+    tenant_id  TEXT PRIMARY KEY,
+    generation BIGINT NOT NULL DEFAULT 0
 );
 """
 

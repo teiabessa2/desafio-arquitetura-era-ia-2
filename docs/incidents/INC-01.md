@@ -142,8 +142,24 @@ do cache, sem nova chamada `answer` em `/admin/calls`. Por isso a correção nã
 
 ## Correção
 
-ADR: a definir.
+ADR-0001 (documento na fase 6). O cache continua existindo, agora isolado por empresa e geração da base.
+
+- `app/assistant/db.py`: `answer_cache` e `semantic_cache` ganham `tenant_id` e `generation`;
+  a chave primária do cache exato é `(tenant_id, generation, cache_key)`. Tabela `kb_generation`
+  (fica em 0 até a correção do INC-03). Mudou schema: subir com `down -v`.
+- `app/assistant/cache.py`: chave exata = empresa + geração + pergunta normalizada; o semântico
+  busca com `WHERE tenant_id = %s AND generation = %s`. Toda função recebe `tenant_id, generation` primeiro.
+- `app/assistant/main.py`: lê a geração da empresa (`knowledge.generation`) e passa as duas ao cache.
+
+Testes: `app/tests/test_cache.py` (chave por empresa e geração) e fitness functions em
+`app/tests/test_arquitetura.py` (`CacheTest`).
 
 ## Itens da suíte
 
-A definir.
+Execução de 2026-12-21 (`evals/reports/run-20261221T230459Z.json`, ambiente limpo):
+
+- `inc01-vr-boreal-depois-da-estrela`: FAIL → PASS.
+- `inc01-va-estrela-depois-da-boreal`: FAIL → PASS.
+- `nr-cache-mesma-empresa` continua PASS: o Carlos recebe a resposta da Ana do cache, sem nova chamada `answer`.
+- Efeito no INC-02: `inc02-saldo-bruno-depois-da-ana` também passou (o vazamento entre empresas era esta falha).
+- Total 31: 19 PASS, 12 FAIL, 0 ERROR. Nenhum item que passava passou a falhar.
