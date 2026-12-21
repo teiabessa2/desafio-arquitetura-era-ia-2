@@ -196,8 +196,26 @@ A correção é a ordem do prompt, não a remoção da data.
 
 ## Correção
 
-ADR: a definir.
+ADR-0003 (documento na fase 6). A data e a hora continuam em toda chamada; muda só a ordem.
+
+- `app/assistant/prompt.py`, `system_prompt`: o MANUAL (fixo) vem primeiro e `Data e hora atual: ...`
+  fecha o system. O prefixo comum entre chamadas passa a cobrir o MANUAL inteiro.
+
+Testes: `app/tests/test_prompt.py` (`OrdemDoPromptTest`: system começa com o MANUAL, última linha é a data
+e a hora, prefixo comum entre duas chamadas cobre o MANUAL) e fitness function `PromptTest` em
+`app/tests/test_arquitetura.py`.
+
+Data e hora no trace em development (2026-12-21, `APP_ENV=development`, atributo `gen_ai.input.messages`):
+
+```
+system começa com: 'Você é o assistente de RH e benefícios da plataforma Vereda '
+system termina com: 'ata e hora atual: 2026-12-21T20:22:09.585839-03:00'
+```
 
 ## Itens da suíte
 
-A definir.
+Execução de 2026-12-21 (`evals/reports/run-20261221T232102Z.json`, ambiente limpo):
+
+- `inc04-prefixo-cache-provider`: FAIL → PASS. Segunda chamada `answer` seguida: `cached_tokens` 1408
+  de `input_tokens` 1642 (na baseline: 0 de 1643).
+- Total 31: 22 PASS, 9 FAIL, 0 ERROR. Nenhum item que passava passou a falhar.

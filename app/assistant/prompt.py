@@ -65,8 +65,10 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 
 def system_prompt() -> str:
+    # INC-04, ADR-0003: do mais estável para o mais variável. O MANUAL fixo vem primeiro (prefixo
+    # reaproveitado pelo cache do provider); a data e a hora (feature de 12/08) fecham o system.
     now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    return f"{MANUAL}\nData e hora atual: {now}"
 
 
 # INC-06, ADR-0005: CPF e salário só entram no contexto quando a pergunta trata deles

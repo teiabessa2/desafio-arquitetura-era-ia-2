@@ -101,5 +101,20 @@ class CacheTest(unittest.TestCase):
             self.assertIn("generation", block, table)
 
 
+class PromptTest(unittest.TestCase):
+    """INC-04, ADR-0003: o system prompt começa com o MANUAL e termina com a data e a hora."""
+
+    def test_system_prompt_manual_primeiro_data_no_fim(self):
+        func = next(n for n in ast.walk(modules()["prompt.py"])
+                    if isinstance(n, ast.FunctionDef) and n.name == "system_prompt")
+        ret = next(n for n in ast.walk(func) if isinstance(n, ast.Return))
+        self.assertIsInstance(ret.value, ast.JoinedStr)
+        first = ret.value.values[0]
+        self.assertTrue(isinstance(first, ast.FormattedValue) and isinstance(first.value, ast.Name)
+                        and first.value.id == "MANUAL", "system prompt não começa com o MANUAL")
+        texts = [v.value for v in ret.value.values if isinstance(v, ast.Constant)]
+        self.assertTrue(texts and "Data e hora atual:" in texts[-1], "data e hora não estão no fim")
+
+
 if __name__ == "__main__":
     unittest.main()
