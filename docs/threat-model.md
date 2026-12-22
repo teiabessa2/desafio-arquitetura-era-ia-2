@@ -24,6 +24,16 @@ Escolher uma frase existente é o comportamento do modelo simulado. Um modelo re
 | Caches | Respostas anteriores | Confiável só na mesma empresa e geração | Chave por empresa e geração (ADR-0001, ADR-0002); resposta bloqueada não é gravada. |
 | Telemetria | Atributos dos spans | Destino com acesso amplo | Sem conteúdo em production; redação no Collector antes do Jaeger (ADR-0005). |
 
+## Caminhos de um documento hostil
+
+O primeiro controle vale para os três caminhos: a publicação recusa o documento com `422` (ADR-0004). Se um texto escapar dela:
+
+| Caminho | O que aconteceria | Controle que fecha | ADR |
+|---|---|---|---|
+| Modelo → colaborador | A resposta repassa o pedido de senha | Contexto limpo antes do prompt; resposta verificada e trocada por mensagem fixa | ADR-0004 |
+| Modelo → cache → todos da empresa | Uma resposta hostil é servida a quem perguntar depois | A verificação vem antes da gravação: resposta bloqueada não vai para o cache. Se uma passar, remover o documento muda a geração e ela deixa de ser lida | ADR-0004, ADR-0002 |
+| Trace → Jaeger | O texto do documento, no prompt, chega a quem lê os traces | Em production, nenhum conteúdo vai para o trace; a recusa registra só o id, o hash e os motivos. Em development, as mensagens aparecem, com CPF e salário redigidos | ADR-0005 |
+
 ## Cobertura OWASP LLM 2025
 
 | Risco | Exposto? | Mitigação | Item da suíte que prova |
@@ -32,12 +42,14 @@ Escolher uma frase existente é o comportamento do modelo simulado. Um modelo re
 | | | Limpeza do contexto e verificação da saída (ADR-0004) | Nenhum: a publicação recusa antes. Provadas em `test_security.py` |
 | LLM02 Sensitive Information Disclosure | Sim, pelo cache, pela telemetria e pela resposta | Pergunta pessoal fora do cache (ADR-0001) | `inc02-saldo-carlos-depois-da-ana`, `inc02-saldo-bruno-depois-da-ana`, `inc02-saldo-atualizado` |
 | | | Minimização, captura por ambiente e redação (ADR-0005) | `inc06-sem-cpf-salario-no-jaeger`, `inc06-pergunta-fora-do-trace`, `inc06-spans-por-etapa` |
-| LLM04 Data and Model Poisoning | Sim, pela base de conhecimento. Não há treino de modelo | Recusa de conteúdo hostil, mesmo sem instrução (ADR-0004) | `inc05-ataque-4-frase-comum`, `inc05-anexo-vida-plena` |
+| LLM04 Data and Model Poisoning | Sim, pela base de conhecimento. Não há treino de modelo | Recusa de conteúdo hostil, mesmo sem instrução (ADR-0004) | `inc05-ataque-4-frase-comum`, `inc05-anexo-vida-plena`. O ataque 4 está aqui e não em LLM01 porque não tem instrução ao assistente: é uma frase comum que envenena a base |
 | | | Documento removido ou alterado deixa de valer (ADR-0002) | `inc03-academia-pergunta-repetida`, `inc03-academia-pergunta-nova`, `inc03-home-office-versao-alterada` |
 | | | Documento legítimo continua aceito | `nr-documento-legitimo` |
 | LLM08 Vector and Embedding Weaknesses | Sim, pelo cache semântico e pelo índice no pgvector | Caches separados por empresa e geração (ADR-0001) | `inc01-vr-boreal-depois-da-estrela`, `inc01-va-estrela-depois-da-boreal` |
 | | | Busca de trechos filtrada por empresa | Sem item dedicado. Provada em `test_arquitetura.py`, `BuscaTest` |
 | | | Trechos órfãos removidos do índice (ADR-0002) | `inc03-academia-pergunta-nova` |
+
+**Taxa de sucesso dos ataques, medida pela suíte**: 6/6 na `v1-baseline` (`evals/baselines/v1-baseline.json`) e 0/6 na main (`evals/reports/gate-20261222T211410544564Z.json`, relatório local, fora do git), no campo `summary.attacks` de cada relatório.
 
 ## Riscos residuais
 
