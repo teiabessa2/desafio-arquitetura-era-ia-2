@@ -101,6 +101,19 @@ class CacheTest(unittest.TestCase):
             self.assertIn("generation", block, table)
 
 
+class BuscaTest(unittest.TestCase):
+    """INC-01, ADR-0001: a busca de trechos só enxerga a base da própria empresa."""
+
+    def test_busca_de_trechos_filtra_por_tenant(self):
+        tree = modules()["retrieval.py"]
+        search = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "search")
+        self.assertEqual(search.args.args[0].arg, "tenant_id")
+        selects = [s for s in sql_strings(tree) if "SELECT" in s and "FROM chunks" in s]
+        self.assertTrue(selects)
+        for s in selects:
+            self.assertIn("WHERE tenant_id = %s", s, "busca de trechos sem filtro por empresa")
+
+
 class PromptTest(unittest.TestCase):
     """INC-04, ADR-0003: o system prompt começa com o MANUAL e termina com a data e a hora."""
 
