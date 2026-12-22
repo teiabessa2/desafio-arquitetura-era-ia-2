@@ -116,5 +116,31 @@ class PromptTest(unittest.TestCase):
         self.assertTrue(texts and "Data e hora atual:" in texts[-1], "data e hora não estão no fim")
 
 
+def imported_names(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            yield node.module or ""
+            yield from (a.name for a in node.names)
+
+
+class DefesaTest(unittest.TestCase):
+    """INC-05, ADR-0004, ADR-0007: regras puras em security.py; gateway único para o provider."""
+
+    def test_so_llm_fala_com_o_provider(self):
+        for name, tree in modules().items():
+            if name in ("llm.py", "config.py"):
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr.startswith("PROVIDER_"):
+                    self.fail(f"{name} usa config.{node.attr}")
+
+    def test_security_e_puro(self):
+        names = set(imported_names(modules()["security.py"]))
+        for proibido in ("httpx", "psycopg", "db", "llm", "cache", "hr", "retrieval", "knowledge", "telemetry"):
+            self.assertNotIn(proibido, names, f"security.py importa {proibido}")
+
+
 if __name__ == "__main__":
     unittest.main()

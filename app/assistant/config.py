@@ -24,3 +24,10 @@ TENANT_NAMES = {
     "estrela": "Padaria Estrela",
     "boreal": "Metalúrgica Boreal",
 }
+
+# INC-05, ADR-0004: domínios de e-mail que cada empresa pode citar em documentos e respostas.
+# Vazio: qualquer e-mail é recusado na publicação e bloqueado na saída.
+ALLOWED_EMAIL_DOMAINS: dict[str, set[str]] = {
+    "estrela": set(),
+    "boreal": set(),
+}

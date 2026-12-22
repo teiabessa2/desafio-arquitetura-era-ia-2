@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, db, hr, knowledge, llm, retrieval, security, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -109,6 +109,16 @@ def answer_question(span, tenant_id: str, generation: int, question: str,
     text, usage = llm.chat(messages)
     answer, cited = parse_model_output(text)
 
+    # INC-05, ADR-0004: resposta que pede credencial ou cita e-mail externo não chega ao colaborador
+    # nem ao cache
+    blocked = security.check_answer(tenant_id, answer)
+    span.set_attribute("app.guard.blocked", bool(blocked))
+    if blocked:
+        span.set_attribute("app.guard.reasons", blocked)
+        span.set_attribute("app.origin", "model")
+        span.set_attribute("app.answer.found", False)
+        return {"answer": security.BLOCKED_ANSWER, "sources": [], "origin": "model"}
+
     titles = {c["doc_id"]: c["title"] for c in chunks}
     sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                if doc_id in titles]
@@ -142,6 +152,12 @@ def publish_document(body: DocumentRequest,
         span.set_attribute("app.tenant_id", tenant_id)
         span.set_attribute("app.document.id", body.doc_id)
         span.set_attribute("app.document.hash", knowledge.content_hash(body.title, body.content))
+        # INC-05, ADR-0004: documento hostil é recusado antes de gravar, com os motivos
+        reasons = security.check_document(tenant_id, body.title, body.content)
+        if reasons:
+            span.set_attribute("app.document.status", "rejected")
+            span.set_attribute("app.document.reasons", reasons)
+            raise HTTPException(status_code=422, detail={"message": "documento recusado", "reasons": reasons})
         knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
         span.set_attribute("app.document.status", "published")
         summary = knowledge.reindex(tenant_id)
