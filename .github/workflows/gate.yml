@@ -1,0 +1,46 @@
+# ADR-0006: o mesmo gate do README, em todo push e pull request
+name: gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Testes do gate
+        run: python3 -m unittest discover -s evals/tests -t evals
+      - name: Subir o ambiente
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+          curl -fsS localhost:8000/health
+      - name: Gate
+        run: python3 evals/gate.py
+      - name: Logs do compose
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Relatório da suíte
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: relatorio-gate
+          path: evals/reports/
+          if-no-files-found: warn
+
+  # job separado: teste unitário falhando não impede o gate de rodar
+  testes-unitarios:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Testes unitários da aplicação
+        run: >-
+          docker compose run --rm --no-deps -v "$PWD:/repo:ro" -w /repo/app
+          -e PYTHONDONTWRITEBYTECODE=1 app python -m unittest discover -s tests -t .
