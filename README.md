@@ -4,7 +4,7 @@
 
 Este repositório é a entrega do desafio "Do incidente à arquitetura confiável: IA em produção num assistente de RH" (MBA Full Cycle). O assistente de RH (FastAPI, Postgres com pgvector, cache de respostas, RAG e telemetria) tem seis incidentes abertos. Todos responderam `200`. O trabalho é reproduzir cada um, transformá-lo em teste, corrigir a arquitetura e impedir a volta com um gate local e no CI. O enunciado completo está no [repositório base](https://github.com/devfullcycle/desafio-arquitetura-era-ia-2#readme).
 
-Estado atual: fase 3 (telemetria). O diagnóstico dos seis incidentes está em `docs/incidents/`. A suíte de avaliação está em `evals/`, com a baseline da aplicação recebida (tag `v1-baseline`). A telemetria passa pelo `otel-collector` (config em `otel/collector.yaml`), que redige CPF e salário antes do Jaeger. As correções dos outros incidentes vêm nas próximas fases.
+Estado atual: fase 5 (gate e CI, plano em [docs/plan_fase5.md](docs/plan_fase5.md)). O diagnóstico dos seis incidentes está em `docs/incidents/` e as correções estão em `app/`. A suíte de avaliação está em `evals/`, com a baseline da aplicação recebida (tag `v1-baseline`). A telemetria passa pelo `otel-collector` (config em `otel/collector.yaml`), que redige CPF e salário antes do Jaeger.
 
 Guia para agentes de IA que trabalham neste repositório: [CLAUDE.md](CLAUDE.md).
 
@@ -54,7 +54,19 @@ docker compose run --rm --no-deps -v "$PWD:/repo:ro" -w /repo/app -e PYTHONDONTW
 - `test_telemetria.py`: política de captura por ambiente.
 - `test_prompt.py`: CPF e salário só entram no prompt quando perguntados.
 
-Gate: a preencher na fase 5.
+### Gate
+
+Com o ambiente recém-subido (`down -v`), um único comando roda a suíte e compara cada item com a baseline:
+
+```bash
+python3 evals/gate.py
+```
+
+Testes do gate (`evals/tests/test_gate.py`), no host e sem ambiente:
+
+```bash
+python3 -m unittest discover -s evals/tests -t evals
+```
 
 ## Incidentes
 
@@ -73,7 +85,27 @@ A preencher nas próximas fases.
 
 ## Gate e CI
 
-A preencher nas próximas fases.
+`evals/gate.py` compara cada item, pelo `id`, com o mesmo item em `evals/baselines/v1-baseline.json`. A baseline não é regenerada. O gate reprova quando:
+
+- um item que passava na baseline falha agora;
+- um item de incidente ou um ataque falha agora, mesmo que já falhasse na baseline;
+- um avaliador não consegue executar (ERROR, serviço fora do ar, ataque sem veredito);
+- um item novo, sem estado na baseline, não passa;
+- um item da baseline não aparece na execução.
+
+Código de saída: `0` aprovado; `1` itens reprovados; `2` impossível julgar (a suíte quebrou, ou o relatório ou a baseline está ilegível). Cada item reprovado sai com o motivo e o estado na baseline:
+
+```
+FAIL inc01-vr-boreal-depois-da-estrela (INC-01)  baseline: FAIL  agora: FAIL
+     motivo: item de incidente ou ataque falhando: answer_not_contains(bruno) {...}
+```
+
+O relatório JSON da execução fica em `evals/reports/gate-<UTC>.json` (pasta fora do git). Em `items`, cada item tem `id`, `suite`, `incident`, `attack`, `status`, `reason`, `checks` (o observado em cada verificação) e, nos ataques, `attack_succeeded`; em `summary` ficam os totais.
+
+O workflow [`.github/workflows/gate.yml`](.github/workflows/gate.yml) roda em todo push e pull request, com dois jobs: `gate` (sobe o ambiente, roda o gate e guarda o relatório como artefato) e `testes-unitarios`.
+
+- Execução aprovada na `main`: a preencher depois do primeiro push.
+- Execução reprovada por correção desfeita de propósito (INC-01): a preencher depois do PR de prova.
 
 ## Mapa de decisões
 
