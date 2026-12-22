@@ -298,7 +298,7 @@ opção (ver INC-01): a correção precisa invalidar o que foi derivado da vers�
 
 ## Correção
 
-ADR-0002 (documento na fase 6). Corrige as duas causas; o cache continua existindo.
+[ADR-0002](../adr/0002-invalidar-derivados-por-geracao.md). Corrige as duas causas; o cache continua existindo.
 
 - `app/assistant/knowledge.py`, `reindex`: remove os trechos de documentos que estão no índice mas não
   existem mais em `documents` (`orphans`). O resumo do reindex ganha `removed`.

@@ -196,7 +196,7 @@ A correção é a ordem do prompt, não a remoção da data.
 
 ## Correção
 
-ADR-0003 (documento na fase 6). A data e a hora continuam em toda chamada; muda só a ordem.
+[ADR-0003](../adr/0003-ordenar-o-prompt-do-estavel-para-o-variavel.md). A data e a hora continuam em toda chamada; muda só a ordem.
 
 - `app/assistant/prompt.py`, `system_prompt`: o MANUAL (fixo) vem primeiro e `Data e hora atual: ...`
   fecha o system. O prefixo comum entre chamadas passa a cobrir o MANUAL inteiro.

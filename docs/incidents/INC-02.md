@@ -203,7 +203,7 @@ e um momento. O cache de perguntas sobre política continua desejado (ver INC-01
 
 ## Correção
 
-ADR-0001 (documento na fase 6).
+[ADR-0001](../adr/0001-isolar-o-cache-por-empresa-e-geracao.md).
 
 - `app/assistant/main.py`: a pergunta é classificada (`hr.is_personal`) **antes** de qualquer cache.
   Pergunta pessoal não lê nem grava o cache exato nem o semântico; vai sempre ao `hr-fake` e ao modelo.

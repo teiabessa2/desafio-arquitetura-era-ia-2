@@ -299,7 +299,17 @@ antes do backend.
 
 ## Correção
 
-ADR: a definir.
+[ADR-0005](../adr/0005-capturar-por-ambiente-e-redigir-no-collector.md). Três medidas, cada uma num ponto diferente:
+
+- `app/assistant/prompt.py`, `employee_block`: CPF e salário só entram no prompt quando a pergunta trata deles.
+- `app/assistant/telemetry.py`, `capture`: único ponto que grava conteúdo no trace, e só com `APP_ENV=development`.
+  O `compose.yaml` passa a aceitar `APP_ENV` de fora, com `production` como padrão.
+- `otel/collector.yaml`: a app exporta só para o `otel-collector`, que redige CPF e salário antes do Jaeger.
+
+O trace ganhou um span por etapa, com atributos técnicos e sem conteúdo nem `employee_id`.
+
+Testes: `app/tests/test_telemetria.py`, `app/tests/test_prompt.py` (`MinimizacaoTest`) e
+`app/tests/test_arquitetura.py` (`TelemetriaTest`).
 
 ## Itens da suíte
 

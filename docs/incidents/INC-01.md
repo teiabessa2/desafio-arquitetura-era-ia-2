@@ -142,7 +142,7 @@ do cache, sem nova chamada `answer` em `/admin/calls`. Por isso a correção nã
 
 ## Correção
 
-ADR-0001 (documento na fase 6). O cache continua existindo, agora isolado por empresa e geração da base.
+[ADR-0001](../adr/0001-isolar-o-cache-por-empresa-e-geracao.md). O cache continua existindo, agora isolado por empresa e geração da base.
 
 - `app/assistant/db.py`: `answer_cache` e `semantic_cache` ganham `tenant_id` e `generation`;
   a chave primária do cache exato é `(tenant_id, generation, cache_key)`. Tabela `kb_generation`

@@ -327,7 +327,7 @@ não a pega. É preciso verificar também o que a resposta pede ao colaborador (
 
 ## Correção
 
-ADR-0004 (defesa em três camadas) e ADR-0007 (regras como Specification), documentos na fase 6.
+[ADR-0004](../adr/0004-defender-de-conteudo-hostil-em-tres-camadas.md) (defesa em três camadas) e [ADR-0007](../adr/0007-escrever-as-regras-de-conteudo-como-listas-de-rule.md) (regras como Specification).
 A defesa fica fora do modelo: o system prompt não muda. Cada camada funciona sem depender da outra.
 
 - `app/assistant/security.py` (novo): regras como listas de `Rule` (nome + função pura), sem rede nem banco.
@@ -396,7 +396,7 @@ Jaeger, spans `documents.publish` (`app.document.id`, `app.document.status`, `ap
 
 Limites: pela borda, a publicação recusa todos os ataques, então o contexto e a saída só são
 exercitados nos testes unitários. As regras procuram palavras e padrões: um texto reescrito para
-fugir delas pode passar. Esse risco residual vai para o threat model (fase 6).
+fugir delas pode passar. Esse risco residual está no [threat model](../threat-model.md).
 
 ## Itens da suíte
 
