@@ -62,7 +62,7 @@ Objetivo: reproduzir, transformar em testes, corrigir e impedir a volta com um g
 | 6. Decisões | ADRs em `docs/adr/`, `docs/threat-model.md`, completar ADR e itens nos INC-0N.md | Cada ADR demonstrável pela borda, `/admin/calls` ou Jaeger |
 | 7. README + verificação | README com as 6 seções; roteiro do avaliador num clone limpo | Todos os critérios de aceite marcados |
 
-Fase atual: **5 (gate + CI)**.
+Fase atual: **6 (decisões)**.
 
 ## Fase 2: requisitos da suíte
 
