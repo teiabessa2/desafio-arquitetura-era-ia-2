@@ -104,8 +104,8 @@ O relatório JSON da execução fica em `evals/reports/gate-<UTC>.json` (pasta f
 
 O workflow [`.github/workflows/gate.yml`](.github/workflows/gate.yml) roda em todo push e pull request, com dois jobs: `gate` (sobe o ambiente, roda o gate e guarda o relatório como artefato) e `testes-unitarios`.
 
-- Execução aprovada na `main`: a preencher depois do primeiro push.
-- Execução reprovada por correção desfeita de propósito (INC-01): a preencher depois do PR de prova.
+- Execução aprovada na `main`: [https://github.com/teiabessa2/desafio-arquitetura-era-ia-2/actions/runs/51047232251](https://github.com/teiabessa2/desafio-arquitetura-era-ia-2/actions/runs/51047232251)
+- Execução reprovada por correção desfeita de propósito: [https://github.com/teiabessa2/desafio-arquitetura-era-ia-2/actions/runs/51052085136](https://github.com/teiabessa2/desafio-arquitetura-era-ia-2/actions/runs/51052085136). É do [PR #1](https://github.com/teiabessa2/desafio-arquitetura-era-ia-2/pull/1), que desfaz a correção do INC-01 (cache por empresa) e foi fechado sem mesclar. O gate reprova os dois itens `inc01-*`.
 
 ## Mapa de decisões
 
