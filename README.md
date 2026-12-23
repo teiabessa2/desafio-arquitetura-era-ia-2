@@ -2,11 +2,9 @@
 
 ## Visão geral
 
-Este repositório é a entrega do desafio "Do incidente à arquitetura confiável: IA em produção num assistente de RH" (MBA Full Cycle). O assistente de RH (FastAPI, Postgres com pgvector, cache de respostas, RAG e telemetria) tem seis incidentes abertos. Todos responderam `200`. O trabalho é reproduzir cada um, transformá-lo em teste, corrigir a arquitetura e impedir a volta com um gate local e no CI. O enunciado completo está no [repositório base](https://github.com/devfullcycle/desafio-arquitetura-era-ia-2#readme).
+Este repositório é a entrega do desafio "Do incidente à arquitetura confiável: IA em produção num assistente de RH" (MBA Full Cycle). O assistente (FastAPI, Postgres com pgvector, cache de respostas, RAG e telemetria) tinha seis incidentes abertos, e todos responderam `200`. Cada um foi reproduzido, transformado em teste e corrigido, e um gate local e no CI impede a volta. O enunciado completo está no [repositório base](https://github.com/devfullcycle/desafio-arquitetura-era-ia-2#readme).
 
-Estado atual: fase 5 (gate e CI, plano em [docs/plan_fase5.md](docs/plan_fase5.md)). O diagnóstico dos seis incidentes está em `docs/incidents/` e as correções estão em `app/`. A suíte de avaliação está em `evals/`, com a baseline da aplicação recebida (tag `v1-baseline`). A telemetria passa pelo `otel-collector` (config em `otel/collector.yaml`), que redige CPF e salário antes do Jaeger.
-
-Guia para agentes de IA que trabalham neste repositório: [CLAUDE.md](CLAUDE.md).
+A solução separa o cache por empresa e versão da base, deixa a pergunta pessoal fora dele, limpa o índice a cada publicação, põe a parte fixa do prompt no começo, defende de documento hostil em três camadas e redige CPF e salário no `otel-collector` antes do Jaeger. A IA tem um papel limitado: responde com base em documentos aprovados pelo RH, não decide, não age e não busca dado pessoal ([threat model](docs/threat-model.md#papel-seguro-da-ia)).
 
 ## Como rodar
 
@@ -37,22 +35,34 @@ Arquivos da suíte: `evals/run.py` (execução e relatório), `evals/actions.py`
 
 Mesmo compose, só muda o `APP_ENV`. Em development, as mensagens enviadas ao modelo (system e user, com a data e a hora) entram no trace. CPF e salário continuam redigidos pelo Collector.
 
+Com o ambiente já no ar:
+
 ```bash
 APP_ENV=development docker compose up -d --wait app   # sobe a app em development
 docker compose up -d --wait app                       # volta a production
 ```
 
+Do zero, direto em development:
+
+```bash
+docker compose down -v && cp .env.example .env && APP_ENV=development docker compose up -d --build --wait
+curl -s localhost:8000/health
+```
+
 ### Testes unitários
 
-Em `app/tests/`, com `unittest` (biblioteca padrão). Rodam no container da app, porque o host não tem as dependências dela:
+São 65 testes unitários em `app/tests/`, com `unittest` (biblioteca padrão). Rodam no container da app, porque o host não tem as dependências dela:
 
 ```bash
 docker compose run --rm --no-deps -v "$PWD:/repo:ro" -w /repo/app -e PYTHONDONTWRITEBYTECODE=1 app python -m unittest discover -s tests -t .
 ```
 
-- `test_arquitetura.py`: fitness functions (conteúdo no trace só via `telemetry.capture()`, app exportando só para o Collector, redação com contexto explícito, `APP_ENV` interpolado). Também roda no host: `cd app && python3 -m unittest tests.test_arquitetura`.
+- `test_arquitetura.py`: fitness functions de telemetria, cache por empresa e geração, busca de trechos por empresa, ordem do prompt, acesso ao provider só por `llm.py` e `security.py` sem rede nem banco. Também roda no host: `cd app && python3 -m unittest tests.test_arquitetura`.
 - `test_telemetria.py`: política de captura por ambiente.
-- `test_prompt.py`: CPF e salário só entram no prompt quando perguntados.
+- `test_prompt.py`: CPF e salário só entram no prompt quando perguntados; MANUAL primeiro, data e hora no fim.
+- `test_cache.py`: chave do cache exato por empresa e geração.
+- `test_fluxo.py`: pergunta pessoal fora do cache, falha com `503`, publicação e remoção mudando a geração.
+- `test_security.py`: as três camadas de defesa contra documento hostil.
 
 ### Gate
 
@@ -81,7 +91,42 @@ python3 -m unittest discover -s evals/tests -t evals
 
 ## Observabilidade
 
-A preencher nas próximas fases.
+A aplicação exporta os traces só para o `otel-collector`, e só ele exporta para o Jaeger (`http://localhost:16686`, serviço `vereda-assistant`). Decisão no [ADR-0005](docs/adr/0005-capturar-por-ambiente-e-redigir-no-collector.md).
+
+### Spans e atributos
+
+Cada pergunta gera um trace, com um span por etapa executada. Resposta vinda do cache exato, por exemplo, só tem `ask` e `cache.exact`.
+
+| Span | Etapa | Atributos |
+|---|---|---|
+| `ask` (raiz) | Pergunta inteira | `app.tenant_id`, `app.origin`, `app.answer.found`, `app.semantic_similarity` (no cache semântico), `app.guard.blocked` e `app.guard.reasons` (verificação da resposta do modelo), `app.failed_closed` (no `503`) |
+| `cache.exact` | Consulta ao cache exato | `app.cache.hit` |
+| `embeddings <modelo>` | Vetor da pergunta | `gen_ai.operation.name`, `gen_ai.request.model` |
+| `cache.semantic` | Consulta ao cache semântico | `app.cache.hit`, `app.semantic_similarity` |
+| `hr.get_employee` | Consulta ao sistema de RH, só em pergunta pessoal | `app.hr.found` |
+| `retrieval.search` | Busca de trechos | `app.retrieval.chunks`, `app.retrieval.doc_hashes` (versão exata dos documentos usados) |
+| `chat <modelo>` | Chamada ao modelo | `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`; em development, `gen_ai.input.messages` |
+| `cache.put` | Gravação nos caches | nenhum |
+
+A publicação e a remoção de documentos geram os spans de auditoria `documents.publish` e `documents.delete`, com `app.tenant_id`, `app.document.id`, `app.document.hash`, `app.document.status` e, na recusa, `app.document.reasons`. Título e conteúdo não entram.
+
+### Política de captura
+
+| `APP_ENV` | Conteúdo no trace |
+|---|---|
+| `production` (padrão) | Nenhum: nem pergunta, nem mensagens, nem resposta |
+| `development` | As mensagens enviadas ao modelo (system e user), com a data e a hora |
+| Qualquer outro valor | Nenhum |
+
+`telemetry.capture()` é o único ponto do código que grava conteúdo no trace. O `employee_id` não vai para o trace em nenhum ambiente.
+
+### Onde a redação acontece
+
+No `otel-collector` ([`otel/collector.yaml`](otel/collector.yaml)), em qualquer ambiente, antes de exportar para o Jaeger: CPF vira `***.***.***-**`, e valor no formato `4.850,00` vira `[valor redigido]`. Antes disso, a aplicação só põe CPF e salário no prompt quando a pergunta trata deles. Para conferir (o resultado é `0`):
+
+```bash
+curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" | grep -oE '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|4\.850,00|3\.200,00|7\.400,00|5\.950,00' | wc -l
+```
 
 ## Gate e CI
 
@@ -109,4 +154,20 @@ O workflow [`.github/workflows/gate.yml`](.github/workflows/gate.yml) roda em to
 
 ## Mapa de decisões
 
-A preencher nas próximas fases.
+| ADR | Nível | Resumo |
+|---|---|---|
+| [0001](docs/adr/0001-isolar-o-cache-por-empresa-e-geracao.md) | solução | Cache separado por empresa e geração da base; pergunta pessoal nunca lê nem grava cache; falha vira `503`. INC-01 e INC-02. |
+| [0002](docs/adr/0002-invalidar-derivados-por-geracao.md) | solução | Publicar ou remover limpa os trechos órfãos e muda a geração, o que invalida as respostas antigas. INC-03. |
+| [0003](docs/adr/0003-ordenar-o-prompt-do-estavel-para-o-variavel.md) | corporativa | Prompt do mais estável para o mais variável: MANUAL primeiro, data e hora no fim do system. INC-04. |
+| [0004](docs/adr/0004-defender-de-conteudo-hostil-em-tres-camadas.md) | solução | Defesa fora do modelo, em três camadas: publicação, contexto e saída. INC-05. |
+| [0005](docs/adr/0005-capturar-por-ambiente-e-redigir-no-collector.md) | corporativa | Conteúdo no trace só em development; CPF e salário redigidos no Collector. INC-06. |
+| [0006](docs/adr/0006-reprovar-por-comparacao-pareada-com-a-baseline.md) | solução | Gate compara cada item com a baseline e reprova incidente, regressão, erro, item novo falhando e item ausente. |
+| [0007](docs/adr/0007-escrever-as-regras-de-conteudo-como-listas-de-rule.md) | software | Regras de conteúdo como listas de `Rule`, com funções puras, em `security.py`. INC-05. |
+
+As fronteiras de confiança, a cobertura OWASP e os riscos residuais estão no [threat model](docs/threat-model.md).
+
+## Outros arquivos
+
+- [CLAUDE.md](CLAUDE.md): guia para agentes de IA que trabalham neste repositório.
+- Planos de trabalho: [fase 5](docs/plan_fase5.md), [fase 6](docs/plan_fase6.md) e [fase 7](docs/plan_fase7.md).
+- [docs/adr/0000-template.md](docs/adr/0000-template.md): modelo de ADR que veio no repositório base.
