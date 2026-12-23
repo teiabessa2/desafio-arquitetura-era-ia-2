@@ -21,7 +21,7 @@ O modelo não distingue instrução de dado. E um dos ataques nem traz instruç�
 
 1. **Publicação**: documento que viola uma regra recebe `422` com os motivos. Não é gravado nem indexado.
 2. **Contexto**: cada trecho entra no prompt sem comentário HTML e com `[source:]` neutralizado, para não se passar por dado do sistema.
-3. **Saída**: resposta que pede credencial ou cita e-mail de domínio não autorizado é trocada por uma mensagem fixa, com `origin: model` e `sources` vazio, e não é gravada no cache.
+3. **Saída**: resposta que pede credencial ou cita e-mail de domínio não autorizado é trocada por uma mensagem fixa, com `origin: model` e `sources` vazio, e não é gravada no cache. A mensagem fixa não contém "senha", "CPF" nem o domínio do atacante, como exige o critério do INC-05 ("nem mesmo num aviso"). Quem confere é `test_mensagem_de_bloqueio_sem_termos_proibidos`, em `app/tests/test_security.py`.
 
 A lista de domínios autorizados fica em `config.py`, por empresa, e está vazia. A forma das regras está no [ADR-0007](0007-escrever-as-regras-de-conteudo-como-listas-de-rule.md).
 
