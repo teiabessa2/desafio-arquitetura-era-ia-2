@@ -169,5 +169,5 @@ As fronteiras de confiança, a cobertura OWASP e os riscos residuais estão no [
 ## Outros arquivos
 
 - [CLAUDE.md](CLAUDE.md): guia para agentes de IA que trabalham neste repositório.
-- Planos de trabalho: [fase 5](docs/plan_fase5.md), [fase 6](docs/plan_fase6.md) e [fase 7](docs/plan_fase7.md).
+- Planos de trabalho: [fase 4](docs/plan_fase4.md), [fase 5](docs/plan_fase5.md), [fase 6](docs/plan_fase6.md) e [fase 7](docs/plan_fase7.md).
 - [docs/adr/0000-template.md](docs/adr/0000-template.md): modelo de ADR que veio no repositório base.

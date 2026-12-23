@@ -32,7 +32,7 @@ Nada muda em `app/`, `evals/`, `otel/` nem no compose, salvo se a verificação 
 ## Ajustes aprovados (2026-12-22)
 - Conferir que o fork é público e que a tag `v1-baseline` está no remoto.
 - Visão geral: uma frase sobre o papel seguro da IA, com link para o threat model.
-- Não citar o plano da fase 4, que está fora do git. Citar os 65 testes unitários.
+- Não citar o plano da fase 4, que está fora do git. Citar os 65 testes unitários. (Nota: o plano da fase 4 foi versionado depois, no fechamento da fase 7.)
 - Paradas: diff do README antes do commit; qualquer critério que falhar, antes de corrigir.
 
 ## 5. Fechamento
